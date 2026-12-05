@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 
@@ -72,13 +72,13 @@ async def config() -> dict:
 
 
 @app.post("/api/analyze", response_model=AnalysisResult)
-async def analyze_contract(file: UploadFile = File(...)) -> AnalysisResult:
-    filename = re.sub(r"[^A-Za-z0-9._ -]", "_", file.filename or "contract")[:160]
+async def analyze_contract(file: UploadFile = File(...), output_language: str = Form("auto")) -> AnalysisResult:
+    filename = re.sub(r"[^\w. \u0900-\u097f-]", "_", file.filename or "contract")[:160]
     content = await file.read(settings.max_upload_mb * 1024 * 1024 + 1)
     if len(content) > settings.max_upload_mb * 1024 * 1024:
         raise HTTPException(413, f"File exceeds the {settings.max_upload_mb} MB upload limit.")
     try:
-        return await pipeline.run(filename, content)
+        return await pipeline.run(filename, content, output_language)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     except Exception as exc:
@@ -112,7 +112,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
     if not analysis:
         raise HTTPException(404, "Analyze a contract before using the assistant.")
     try:
-        return await chat_agent.answer(analysis, request.message)
+        return await chat_agent.answer(analysis, request.message, request.language)
     except Exception as exc:
         raise HTTPException(502, f"Assistant service error: {str(exc)[:220]}") from exc
 

@@ -2,6 +2,7 @@ import json
 import re
 
 from ..models import ClauseRisk, ContractClause
+from ..services.language import NAMES, RULES
 from ..services.llm_client import LLMClient
 
 
@@ -40,12 +41,12 @@ example drafting language where appropriate. Avoid generic advice that could app
     def __init__(self, client: LLMClient):
         self.client = client
 
-    async def analyze(self, clauses: list[ContractClause]) -> tuple[str, list[ClauseRisk]]:
+    async def analyze(self, clauses: list[ContractClause], language: str = "en") -> tuple[str, list[ClauseRisk]]:
         if self.client.active_provider == "demo":
-            return "General commercial agreement", self._demo_analysis(clauses)
+            return {"en":"General commercial agreement", "mr":"सामान्य व्यावसायिक करार", "hi":"सामान्य व्यावसायिक अनुबंध"}[language], self._demo_analysis(clauses, language)
 
         batches = self._batches(clauses)
-        contract_type = "Commercial agreement"
+        contract_type = {"en":"Commercial agreement","mr":"व्यावसायिक करार","hi":"व्यावसायिक अनुबंध"}[language]
         findings: list[ClauseRisk] = []
         for batch in batches:
             payload = [{"id": c.id, "title": c.title, "text": c.text} for c in batch]
@@ -56,14 +57,14 @@ example drafting language where appropriate. Avoid generic advice that could app
 
 CLAUSES:
 {json.dumps(payload, ensure_ascii=False)}"""
-            data = await self.client.generate_json(self.SYSTEM, prompt)
+            data = await self.client.generate_json(self.SYSTEM + f" Write all human-readable output fields in {NAMES[language]}. Preserve original IDs and JSON keys. Understand the original contract language directly. Do not translate source quotations.", prompt)
             contract_type = data.get("contract_type") or contract_type
             lookup = {c.id: c for c in batch}
             for item in data.get("risks", []):
                 clause = lookup.get(str(item.get("id")))
                 if not clause:
                     continue
-                score = int(float(item.get("risk_score", 0)))
+                score = max(0, min(100, int(float(item.get("risk_score", 0)))))
                 if score <= 0:
                     continue
                 findings.append(
@@ -74,9 +75,9 @@ CLAUSES:
                         risk_level="low",
                         risk_score=score,
                         risk_factors=[str(x)[:120] for x in item.get("risk_factors", [])][:5],
-                        explanation=str(item.get("explanation") or "This provision may create avoidable exposure."),
-                        recommendation=str(item.get("recommendation") or "Request clearer, balanced language."),
-                        confidence=int(float(item.get("confidence", 75))),
+                        explanation=str(item.get("explanation") or {"en":"This provision may create avoidable exposure.","mr":"या अटीमुळे संभाव्य जोखीम निर्माण होऊ शकते.","hi":"इस शर्त से संभावित जोखिम हो सकता है।"}[language]),
+                        recommendation=str(item.get("recommendation") or {"en":"Request clearer, balanced language.","mr":"स्पष्ट आणि संतुलित अटी मागा.","hi":"स्पष्ट और संतुलित शर्तें मांगें।"}[language]),
+                        confidence=max(0, min(100, int(float(item.get("confidence", 75))))),
                     )
                 )
         return contract_type, findings
@@ -96,24 +97,36 @@ CLAUSES:
             batches.append(current)
         return batches
 
-    def _demo_analysis(self, clauses: list[ContractClause]) -> list[ClauseRisk]:
+    def _demo_analysis(self, clauses: list[ContractClause], language: str = "en") -> list[ClauseRisk]:
         findings: list[ClauseRisk] = []
         for clause in clauses:
             lowered = clause.text.lower()
             hits = [(key, value) for key, value in self.KEYWORDS.items() if key in lowered]
+            regional = [r for r in RULES if any(k in lowered for k in r[0]) or any(v[1] == r[2] for _, v in hits)]
+            if regional:
+                r = max(regional, key=lambda x: x[1])
+                if language != "en" or not hits:
+                    factor = r[{"en":2,"mr":3,"hi":4}[language]]
+                    explanation, recommendation = self._demo_guidance(r[2]) if language == "en" else (r[5 if language == "mr" else 6], r[7 if language == "mr" else 8])
+                    findings.append(ClauseRisk(id=clause.id,title=factor,clause_text=clause.text,risk_level="low",risk_score=r[1],risk_factors=[factor],explanation=explanation,recommendation=recommendation,confidence=60))
+                    continue
             if not hits:
                 continue
             score, factor = max((value for _, value in hits), key=lambda item: item[0])
-            visible = re.sub(r"\s+", " ", clause.text)[:900]
+            visible = clause.text
             explanation, recommendation = self._demo_guidance(factor)
+            if language != "en":
+                factor = "संभाव्य करार जोखीम" if language == "mr" else "संभावित अनुबंध जोखिम"
+                explanation = "या अटीतील जबाबदारी आणि मर्यादा तपासणे आवश्यक आहे." if language == "mr" else "इस शर्त की जिम्मेदारी और सीमाओं की जांच आवश्यक है।"
+                recommendation = "पात्र वकिलांकडून अटीचे पुनरावलोकन करून स्पष्ट मर्यादा निश्चित करा." if language == "mr" else "योग्य वकील से शर्त की समीक्षा कराकर स्पष्ट सीमाएं तय करें।"
             findings.append(
                 ClauseRisk(
                     id=clause.id,
-                    title=clause.title,
+                    title=clause.title if language == "en" else factor,
                     clause_text=visible,
                     risk_level="low",
                     risk_score=score,
-                    risk_factors=[value[1] for _, value in hits],
+                    risk_factors=[value[1] for _, value in hits] if language == "en" else [factor],
                     explanation=explanation,
                     recommendation=recommendation,
                     confidence=78,

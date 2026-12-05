@@ -12,6 +12,15 @@ class ClauseSegmentationAgent:
     )
 
     def segment(self, text: str) -> list[ContractClause]:
+        if re.search(r"[\u0900-\u097f]", text):
+            # Unicode digits, regional section labels and paragraph boundaries.
+            parts = re.split(r"(?m)(?=^(?:[०-९0-9]+(?:[.०-९0-9]*[.)।]|\s)|(?:कलम|अट|धारा|खंड)\s+[०-९0-9]+))", text)
+            clauses = []
+            for part in parts:
+                if part.strip():
+                    heading = part.strip().splitlines()[0][:100]
+                    clauses.extend(self._split_long(heading, part.strip(), len(clauses)))
+            return clauses
         matches = list(self.HEADING.finditer(text))
         clauses: list[ContractClause] = []
 

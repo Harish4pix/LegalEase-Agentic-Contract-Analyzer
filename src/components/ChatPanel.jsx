@@ -1,11 +1,12 @@
+import { useLocale } from '../i18n.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, Bot, Scale, UserRound, X } from 'lucide-react'
 
-export default function ChatPanel({ contractId, filename, onClose }) {
+export default function ChatPanel({ contractId, filename, onClose }) { const { t, language } = useLocale();
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
-      text: `Ask me about risks, clauses, legal terms, or negotiation points in ${filename}.`,
+      intro: true,
     },
   ])
   const [input, setInput] = useState('')
@@ -27,10 +28,10 @@ export default function ChatPanel({ contractId, filename, onClose }) {
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contract_id: contractId, message: question }),
+        body: JSON.stringify({ contract_id: contractId, message: question, language }),
       })
       const data = await response.json()
-      if (!response.ok) throw new Error(data.detail || 'The assistant could not respond.')
+      if (!response.ok) throw new Error(data.detail || "The assistant could not respond.")
       setMessages((current) => [
         ...current,
         { role: 'assistant', text: data.answer, sources: data.sources, refused: data.refused },
@@ -43,14 +44,14 @@ export default function ChatPanel({ contractId, filename, onClose }) {
   }
 
   return (
-    <aside className="chat-panel" aria-label="Contract assistant">
+    <aside className="chat-panel" aria-label={t("Contract assistant")}>
       <header className="chat-header">
         <div className="chat-avatar"><Scale size={19} /></div>
         <div>
-          <h2>Contract assistant</h2>
-          <p><span className="live-dot" /> Grounded in this contract</p>
+          <h2>{t("Contract assistant")}</h2>
+          <p><span className="live-dot" /> {t("Grounded in this contract")}</p>
         </div>
-        {onClose && <button className="chat-close" onClick={onClose} aria-label="Close contract assistant"><X size={19} /></button>}
+        {onClose && <button className="chat-close" onClick={onClose} aria-label={t("Close contract assistant")}><X size={19} /></button>}
       </header>
 
       <div className="chat-messages" ref={listRef} aria-live="polite">
@@ -60,7 +61,7 @@ export default function ChatPanel({ contractId, filename, onClose }) {
               {message.role === 'assistant' ? <Bot size={16} /> : <UserRound size={16} />}
             </span>
             <div>
-              <p>{message.text}</p>
+              <p>{message.intro ? t('Ask me about risks, clauses, legal terms, or negotiation points in {{name}}.', {name: filename}) : message.error ? t(message.text) : message.text}</p>
               {message.sources?.length > 0 && (
                 <div className="source-list">
                   {message.sources.slice(0, 3).map((source) => <span key={source}>{source}</span>)}
@@ -73,7 +74,7 @@ export default function ChatPanel({ contractId, filename, onClose }) {
       </div>
 
       <form className="chat-form" onSubmit={send}>
-        <label htmlFor="chat-input" className="sr-only">Ask about this contract</label>
+        <label htmlFor="chat-input" className="sr-only">{t("Ask about this contract")}</label>
         <textarea
           id="chat-input"
           rows="2"
@@ -82,11 +83,11 @@ export default function ChatPanel({ contractId, filename, onClose }) {
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey) send(event)
           }}
-          placeholder="Ask about a clause or legal term…"
+          placeholder={t("Ask about a clause or legal term…")}
         />
-        <button type="submit" aria-label="Send question" disabled={!input.trim() || sending}><ArrowUp size={18} /></button>
+        <button type="submit" aria-label={t("Send question")} disabled={!input.trim() || sending}><ArrowUp size={18} /></button>
       </form>
-      <p className="chat-scope">Contract questions only · Not legal advice</p>
+      <p className="chat-scope">{t("Contract questions only · Not legal advice")}</p>
     </aside>
   )
 }

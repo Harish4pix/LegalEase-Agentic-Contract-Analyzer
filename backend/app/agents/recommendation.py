@@ -10,8 +10,8 @@ class RecommendationAgent:
         "low": "Confirm the commercial details and keep the final agreed wording in the signed copy.",
     }
 
-    def complete(self, risks: list[ClauseRisk]) -> list[ClauseRisk]:
+    def complete(self, risks: list[ClauseRisk], language: str = "en") -> list[ClauseRisk]:
         for risk in risks:
             if len(risk.recommendation.strip()) < 20:
-                risk.recommendation = self.FALLBACKS[risk.risk_level]
+                risk.recommendation = {"mr":"अटीची स्पष्ट मर्यादा निश्चित करा आणि पात्र वकिलांचा सल्ला घ्या.","hi":"शर्त की स्पष्ट सीमा तय करें और योग्य वकील की सलाह लें।"}.get(language, self.FALLBACKS[risk.risk_level])
         return risks

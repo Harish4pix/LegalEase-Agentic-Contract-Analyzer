@@ -31,6 +31,8 @@ class RiskDistribution(BaseModel):
 
 
 class AnalysisResult(BaseModel):
+    input_language: str = "und"
+    output_language: str = "en"
     contract_id: str
     filename: str
     contract_type: str
@@ -51,6 +53,7 @@ class AnalysisResult(BaseModel):
 
 
 class ChatRequest(BaseModel):
+    language: Literal["en", "mr", "hi"] | None = None
     contract_id: str
     message: str = Field(min_length=2, max_length=2000)
 

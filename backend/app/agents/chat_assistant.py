@@ -1,4 +1,6 @@
 import re
+from ..services.chat_locale import TERMS, OFF, REFUSAL, demo_answer
+from ..services.language import NAMES
 
 from ..models import AnalysisResult, ChatResponse
 from ..services.llm_client import LLMClient
@@ -23,10 +25,12 @@ class ContractChatAgent:
     def __init__(self, client: LLMClient):
         self.client = client
 
-    async def answer(self, analysis: AnalysisResult, question: str) -> ChatResponse:
-        if self.OFF_TOPIC.search(question) or not self.LEGAL_TERMS.search(question):
+    async def answer(self, analysis: AnalysisResult, question: str, language: str | None = None) -> ChatResponse:
+        language = language or analysis.output_language
+        if language not in NAMES: language = "en"
+        if self.OFF_TOPIC.search(question) or OFF.search(question) or not (self.LEGAL_TERMS.search(question) or TERMS.search(question)):
             return ChatResponse(
-                answer="I can only help with this uploaded contract, its clauses, legal terms, risks, and negotiation suggestions.",
+                answer=REFUSAL[language],
                 refused=True,
             )
 
@@ -77,6 +81,8 @@ class ContractChatAgent:
             + ([] if wants_overview else [clause.title for clause in relevant_clauses[:3]])
         ))
 
+        if self.client.active_provider == "demo" and (language != "en" or analysis.output_language != "en" or TERMS.search(question)):
+            return demo_answer(analysis, question, language, relevant_risks, relevant_clauses)
         if self.client.active_provider == "demo":
             if wants_signing and relevant_risks:
                 top = relevant_risks[0]
@@ -190,7 +196,7 @@ give a conditional risk-based view and unresolved items, never a definitive lega
 Use plain language, cite clause titles in square brackets, and do not present the response as formal
 legal advice. Do not invent facts, missing clauses, laws, or jurisdiction-specific conclusions."""
         answer = await self.client.generate_text(
-            system,
+            system + f" Answer in {NAMES[language]}. Preserve original quotations and source titles.",
             f"USER INTENT: {intent}\nCONTRACT SUMMARY: {analysis.summary}\n"
             f"OVERALL RISK: {analysis.overall_risk_level} ({analysis.overall_risk_score}/100)\n\n"
             f"RISK FINDINGS:\n{risk_context}\n\nRELEVANT CONTRACT CLAUSES:\n{clause_context}\n\nQUESTION: {question}",
@@ -199,6 +205,6 @@ legal advice. Do not invent facts, missing clauses, laws, or jurisdiction-specif
 
     @staticmethod
     def _relevance(question: str, text: str) -> int:
-        words = {w for w in re.findall(r"[a-z]{4,}", question.lower())}
+        words = {w for w in re.findall(r"[a-z]{4,}|[\u0900-\u097f]{3,}", question.lower())}
         lowered = text.lower()
         return sum(word in lowered for word in words)

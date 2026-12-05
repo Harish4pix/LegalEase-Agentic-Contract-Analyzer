@@ -1,3 +1,4 @@
+import { useLocale } from './i18n.jsx'
 import { useEffect, useState } from 'react'
 import SiteLayout from './components/SiteLayout.jsx'
 import AnalyzerPage from './pages/AnalyzerPage.jsx'
@@ -42,11 +43,11 @@ function usePathname() {
   return { pathname, navigate, transitioning }
 }
 
-export default function App() {
+export default function App() { const { t } = useLocale();
   const { pathname, navigate, transitioning } = usePathname()
   const Page = ROUTES[pathname] || HomePage
   return <SiteLayout pathname={pathname} navigate={navigate}>
-    {transitioning && <div className="page-loader" role="status" aria-label="Loading page"><div className="loader-mark"><span>LE</span><i /><i /><i /></div><p>Preparing your workspace</p><div className="loader-line"><span /></div></div>}
+    {transitioning && <div className="page-loader" role="status" aria-label={t("Loading page")}><div className="loader-mark"><span>LE</span><i /><i /><i /></div><p>{t("Preparing your workspace")}</p><div className="loader-line"><span /></div></div>}
     <div className="page-stage" key={pathname}><Page navigate={navigate} /></div>
   </SiteLayout>
 }

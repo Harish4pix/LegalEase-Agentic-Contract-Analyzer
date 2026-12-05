@@ -9,3 +9,4 @@ __pycache__/
 backend/data/analyses/*.json
 backend/data/admin_state.json
 !backend/data/analyses/.gitkeep
+data/
